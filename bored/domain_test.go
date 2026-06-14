@@ -25,9 +25,13 @@ func TestDomainInfo(t *testing.T) {
 
 func TestClassify(t *testing.T) {
 	cases := []struct{ in, typ, id string }{
-		{"wiki/Go", "page", "wiki/Go"},
-		{"/about/", "page", "about"},
-		{"https://" + Host + "/team/contact", "page", "team/contact"},
+		{"6184514", "key", "6184514"},
+		{"123456", "key", "123456"},
+		{"social", "type", "social"},
+		{"education", "type", "education"},
+		{"busywork", "type", "busywork"},
+		{"something else", "query", "something else"},
+		{"any random string", "query", "any random string"},
 	}
 	for _, tc := range cases {
 		typ, id, err := Domain{}.Classify(tc.in)
@@ -38,11 +42,33 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+func TestClassifyEmpty(t *testing.T) {
+	_, _, err := Domain{}.Classify("")
+	if err == nil {
+		t.Error("Classify(\"\") should return an error")
+	}
+}
+
 func TestLocate(t *testing.T) {
-	got, err := Domain{}.Locate("page", "wiki/Go")
-	want := "https://" + Host + "/wiki/Go"
-	if err != nil || got != want {
-		t.Errorf("Locate = (%q, %v), want (%q, nil)", got, err, want)
+	cases := []struct {
+		uriType, id, want string
+	}{
+		{"key", "6184514", BaseURL + "/filter?key=6184514"},
+		{"type", "social", BaseURL + "/filter?type=social"},
+		{"query", "anything", BaseURL + "/random"},
+	}
+	for _, tc := range cases {
+		got, err := Domain{}.Locate(tc.uriType, tc.id)
+		if err != nil || got != tc.want {
+			t.Errorf("Locate(%q, %q) = (%q, %v), want (%q, nil)", tc.uriType, tc.id, got, err, tc.want)
+		}
+	}
+}
+
+func TestLocateUnknownType(t *testing.T) {
+	_, err := Domain{}.Locate("unknown", "foo")
+	if err == nil {
+		t.Error("Locate with unknown type should return an error")
 	}
 }
 
@@ -56,21 +82,17 @@ func TestHostWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p := &Page{ID: "wiki/Go", URL: "https://" + Host + "/wiki/Go", Title: "Go", Body: "Go is a language."}
-	u, err := h.Mint(p)
+	a := &Activity{Key: "6184514", Activity: "Mow your lawn", Type: "relaxation"}
+	u, err := h.Mint(a)
 	if err != nil {
 		t.Fatalf("Mint: %v", err)
 	}
-	if want := "bored://page/wiki/Go"; u.String() != want {
+	if want := "bored://key/6184514"; u.String() != want {
 		t.Errorf("Mint = %q, want %q", u.String(), want)
 	}
 
-	if body, ok := h.Body(p); !ok || body == "" {
-		t.Errorf("Body = (%q, %v), want non-empty", body, ok)
-	}
-
-	got, err := h.ResolveOn("bored", "about")
-	if err != nil || got.String() != "bored://page/about" {
-		t.Errorf("ResolveOn = (%q, %v), want bored://page/about", got.String(), err)
+	got, err := h.ResolveOn("bored", "6184514")
+	if err != nil || got.String() != "bored://key/6184514" {
+		t.Errorf("ResolveOn = (%q, %v), want bored://key/6184514", got.String(), err)
 	}
 }
